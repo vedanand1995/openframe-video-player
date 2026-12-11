@@ -1,6 +1,5 @@
 package com.openframe.player;
 
-import android.app.Activity;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -11,6 +10,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.media3.common.MediaItem;
@@ -20,7 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends ComponentActivity {
     private ExoPlayer player;
     private PlayerView playerView;
     private TextView statusText;
