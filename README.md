@@ -15,6 +15,14 @@ OpenFrame is an original Android video/audio player. It uses Android's media lib
 
 The app requests Android media-library permissions to list device media. Choosing an individual document uses Android's system picker and does not require broad storage access.
 
+## Offline auto-dubbing
+
+The beta auto-dub workflow decodes the selected media locally, runs multilingual Whisper Tiny through sherpa-onnx, translates the recognized speech on-device, and speaks translated cues with Android TextToSpeech. It supports Hindi and Gujarati targets. Whisper translates the source speech to English first; ML Kit then translates English to the selected target. The app does not upload media or call a per-use speech or translation API.
+
+First use requires an internet connection to download about 104 MB of Whisper model files and the on-device translation model. Wi-Fi-only downloads are enabled by default. The device must also have an offline Hindi or Gujarati TTS voice installed. Model download size, recognition quality, speed, and voice availability depend on the device.
+
+Speech is currently processed in 10-second windows. Dub timing is approximate, and short speech near a window boundary may be less accurate. The feature has not yet been validated across physical Android devices.
+
 ## Build
 
 1. Install Android Studio and Android SDK Platform 35.
@@ -33,11 +41,11 @@ A GitHub Actions workflow builds the debug APK on each push and pull request and
 
 ## Planned follow-up features
 
-Gesture controls, folder views, subtitle styling/synchronization, audio/subtitle track selection, playlists, network streams, picture-in-picture, background playback, and a playback lock are not implemented yet. These require additional milestones; device codecs and formats can also vary by Android version and device.
+Gesture controls, folder views, phrase-level dub timing, speaker separation, translated subtitle export, subtitle styling/synchronization, audio/subtitle track selection, playlists, network streams, picture-in-picture, background playback, and a playback lock are not implemented yet. These require additional milestones; device codecs and formats can also vary by Android version and device.
 
 ## Dependencies
 
-Playback uses AndroidX Media3 ExoPlayer and Media3 UI. AndroidX Activity provides the document-picker and permission contracts. Third-party components retain their own licenses and notices.
+Playback uses AndroidX Media3 ExoPlayer and Media3 UI. AndroidX Activity provides the document-picker and permission contracts. sherpa-onnx runs the local speech model, and Google ML Kit provides on-device translation after model download. Third-party components retain their own licenses and notices.
 
 ## License
 

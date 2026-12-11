@@ -1,5 +1,7 @@
 package com.openframe.player;
 
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.Manifest;
 import android.content.ContentUris;
 import android.content.SharedPreferences;
@@ -14,11 +16,16 @@ import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
+import android.speech.tts.TextToSpeech;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
@@ -40,19 +47,24 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends ComponentActivity {
     private final ExecutorService libraryExecutor = Executors.newSingleThreadExecutor();
     private final List<MediaEntry> libraryItems = new ArrayList<>();
     private final float[] playbackSpeeds = {1.0f, 1.25f, 1.5f, 2.0f};
+    private final ExecutorService dubbingExecutor = Executors.newSingleThreadExecutor();
+    private final OfflineDubPlaybackController dubPlaybackController = new OfflineDubPlaybackController();
 
     private ExoPlayer player;
     private PlayerView playerView;
     private TextView statusText;
+    private TextView dubCaption;
     private TextView libraryHeading;
     private LinearLayout libraryRows;
     private EditText searchField;
     private Button speedButton;
+    private Button dubButton;
     private ActivityResultLauncher<String[]> mediaPicker;
     private ActivityResultLauncher<String[]> subtitlePicker;
     private ActivityResultLauncher<String[]> permissionRequest;
@@ -61,11 +73,18 @@ public final class MainActivity extends ComponentActivity {
     private String currentTitle = "";
     private int speedIndex;
     private SharedPreferences preferences;
+    private TextToSpeech textToSpeech;
+    private boolean ttsReady;
+    private boolean activityPaused;
+    private AtomicBoolean dubCancellation;
+    private ProgressDialog dubProgressDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         preferences = getSharedPreferences("player_state", MODE_PRIVATE);
+        textToSpeech = new TextToSpeech(getApplicationContext(), status ->
+                ttsReady = status == TextToSpeech.SUCCESS);
 
         mediaPicker = registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(), this::onMediaSelected);
@@ -177,16 +196,278 @@ public final class MainActivity extends ComponentActivity {
         speedButton.setOnClickListener(view -> cyclePlaybackSpeed());
         playerActions.addView(speedButton, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        dubButton = new Button(this);
+        dubButton.setText(R.string.auto_dub);
+        dubButton.setOnClickListener(view -> {
+            if (dubPlaybackController.isActive()) {
+                stopAutoDub();
+            } else {
+                showAutoDubOptions();
+            }
+        });
+        playerActions.addView(dubButton, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(playerActions);
 
         playerView = new PlayerView(this);
         playerView.setUseController(true);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         playerView.setBackgroundColor(Color.BLACK);
+        dubCaption = new TextView(this);
+        dubCaption.setTextColor(Color.WHITE);
+        dubCaption.setTextSize(18);
+        dubCaption.setGravity(Gravity.CENTER);
+        dubCaption.setPadding(dp(12), dp(8), dp(12), dp(8));
+        dubCaption.setBackgroundColor(Color.argb(190, 0, 0, 0));
+        dubCaption.setVisibility(View.GONE);
+        FrameLayout.LayoutParams captionLayout = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        captionLayout.setMargins(dp(12), 0, dp(12), dp(36));
+        playerView.addView(dubCaption, captionLayout);
         root.addView(playerView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+    }
+
+    private void showAutoDubOptions() {
+        if (currentUri == null || player == null) {
+            statusText.setText(R.string.auto_dub_missing_media);
+            return;
+        }
+        if (!ttsReady) {
+            statusText.setText(R.string.auto_dub_tts_not_ready);
+            return;
+        }
+
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPadding(dp(20), dp(8), dp(20), dp(8));
+
+        TextView intro = new TextView(this);
+        intro.setText(R.string.auto_dub_dialog_intro);
+        options.addView(intro, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Spinner targetSpinner = new Spinner(this);
+        String[] targets = {getString(R.string.auto_dub_hindi), getString(R.string.auto_dub_gujarati)};
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, targets);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        targetSpinner.setAdapter(adapter);
+        options.addView(targetSpinner, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        CheckBox wifiOnly = new CheckBox(this);
+        wifiOnly.setText(R.string.auto_dub_wifi_only);
+        wifiOnly.setChecked(true);
+        options.addView(wifiOnly, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.auto_dub_title)
+                .setView(options)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    String language = targetSpinner.getSelectedItemPosition() == 0
+                            ? LocalOnDeviceTranslator.TARGET_HINDI
+                            : LocalOnDeviceTranslator.TARGET_GUJARATI;
+                    Locale locale = localeFor(language);
+                    if (!OfflineDubPlaybackController.hasOfflineVoice(textToSpeech, locale)) {
+                        String message = getString(R.string.auto_dub_no_offline_voice,
+                                locale.getDisplayName());
+                        statusText.setText(message);
+                        new AlertDialog.Builder(this)
+                                .setMessage(message)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                        return;
+                    }
+                    beginOfflineDub(language, wifiOnly.isChecked());
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private Locale localeFor(String targetLanguage) {
+        return "hi".equals(targetLanguage) ? new Locale("hi", "IN") : new Locale("gu", "IN");
+    }
+
+    private void beginOfflineDub(String targetLanguage, boolean wifiOnly) {
+        if (currentUri == null || player == null) {
+            statusText.setText(R.string.auto_dub_missing_media);
+            return;
+        }
+        stopAutoDub();
+        Uri selectedUri = currentUri;
+        boolean resumeAfterProcessing = player.getPlayWhenReady();
+        if (resumeAfterProcessing) {
+            player.pause();
+        }
+
+        AtomicBoolean cancellation = new AtomicBoolean(false);
+        dubCancellation = cancellation;
+        ProgressDialog progress = new ProgressDialog(this);
+        dubProgressDialog = progress;
+        progress.setTitle(R.string.auto_dub_progress_title);
+        progress.setMessage(getString(R.string.auto_dub_progress_wait));
+        progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        progress.setMax(1000);
+        progress.setProgress(0);
+        progress.setCancelable(true);
+        progress.setCanceledOnTouchOutside(false);
+        progress.setButton(ProgressDialog.BUTTON_NEGATIVE, getString(R.string.auto_dub_cancel),
+                (dialog, which) -> {
+                    cancellation.set(true);
+                    progress.setMessage(getString(R.string.auto_dub_stopped));
+                });
+        progress.setOnCancelListener(dialog -> cancellation.set(true));
+        progress.show();
+
+        dubbingExecutor.execute(() -> {
+            try {
+                OfflineAutoDubProcessor processor = new OfflineAutoDubProcessor(this);
+                List<OfflineWhisperTranscriber.SpeechCue> cues = processor.process(
+                        selectedUri, targetLanguage, wifiOnly,
+                        new OfflineAutoDubProcessor.Listener() {
+                            @Override
+                            public void onStatus(String status) {
+                                runOnUiThread(() -> updateDubProgressMessage(progress, status));
+                            }
+
+                            @Override
+                            public void onModelDownloadProgress(long completed, long total, String file) {
+                                int percent = total <= 0L ? 0 : (int) Math.min(100L, completed * 100L / total);
+                                runOnUiThread(() -> {
+                                    if (dubProgressDialog == progress && progress.isShowing()) {
+                                        progress.setMessage(getString(R.string.auto_dub_model_progress, percent, file));
+                                        progress.setProgress(percent * 10);
+                                    }
+                                });
+                            }
+
+                            @Override
+                            public void onAudioDecodeProgress(long positionUs, long durationUs) {
+                                if (durationUs > 0L) {
+                                    int percent = (int) Math.min(100L, positionUs * 100L / durationUs);
+                                    runOnUiThread(() -> {
+                                        if (dubProgressDialog == progress && progress.isShowing()) {
+                                            progress.setProgress(percent * 10);
+                                            progress.setMessage(getString(R.string.auto_dub_transcribing));
+                                        }
+                                    });
+                                }
+                            }
+
+                            @Override
+                            public void onTranscriptionProgress(int completed, long startMs, long endMs) {
+                                runOnUiThread(() -> updateDubProgressMessage(progress,
+                                        getString(R.string.auto_dub_transcribed, completed)));
+                            }
+
+                            @Override
+                            public void onTranslationProgress(int completed, int total) {
+                                runOnUiThread(() -> updateDubProgressMessage(progress,
+                                        getString(R.string.auto_dub_translation_progress, completed, total)));
+                            }
+                        }, cancellation::get);
+
+                runOnUiThread(() -> {
+                    dismissDubProgress(progress);
+                    if (cancellation.get() || !selectedUri.equals(currentUri) || player == null) {
+                        return;
+                    }
+                    Locale locale = localeFor(targetLanguage);
+                    try {
+                        dubPlaybackController.start(player, textToSpeech, cues, locale,
+                                new OfflineDubPlaybackController.CueListener() {
+                                    @Override
+                                    public void onCueStarted(String translatedText, long startMs, long endMs) {
+                                        dubCaption.setText(translatedText);
+                                        dubCaption.setVisibility(View.VISIBLE);
+                                        statusText.setText(R.string.auto_dub_speaking);
+                                    }
+
+                                    @Override
+                                    public void onStopped() {
+                                        dubCaption.setVisibility(View.GONE);
+                                        dubButton.setText(R.string.auto_dub);
+                                        statusText.setText(R.string.auto_dub_stopped);
+                                    }
+                                });
+                        dubButton.setText(R.string.auto_dub_stop);
+                        if (resumeAfterProcessing && !activityPaused) {
+                            player.play();
+                        }
+                        statusText.setText(R.string.auto_dub_speaking);
+                    } catch (RuntimeException error) {
+                        if (resumeAfterProcessing && !activityPaused) {
+                            player.play();
+                        }
+                        showAutoDubError(error, locale);
+                    }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    dismissDubProgress(progress);
+                    if (resumeAfterProcessing && !activityPaused && player != null
+                            && selectedUri.equals(currentUri)) {
+                        player.play();
+                    }
+                    statusText.setText(getString(R.string.auto_dub_error,
+                            error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
+                });
+            }
+        });
+    }
+
+    private void updateDubProgressMessage(ProgressDialog progress, String message) {
+        if (dubProgressDialog == progress && progress.isShowing()) {
+            progress.setMessage(message);
+        }
+    }
+
+    private void dismissDubProgress(ProgressDialog progress) {
+        if (progress != null && progress.isShowing()) {
+            progress.dismiss();
+        }
+        if (dubProgressDialog == progress) {
+            dubProgressDialog = null;
+        }
+    }
+
+    private void showAutoDubError(RuntimeException error, Locale locale) {
+        String message = error.getMessage() == null ? "" : error.getMessage();
+        if (message.startsWith("No offline voice") || message.startsWith("Install offline voice")) {
+            statusText.setText(getString(R.string.auto_dub_no_offline_voice, locale.getDisplayName()));
+            new AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.auto_dub_no_offline_voice, locale.getDisplayName()))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+        } else {
+            statusText.setText(getString(R.string.auto_dub_error, message));
+        }
+    }
+
+    private void stopAutoDub() {
+        if (dubCancellation != null) {
+            dubCancellation.set(true);
+            dubCancellation = null;
+        }
+        if (dubProgressDialog != null) {
+            ProgressDialog progress = dubProgressDialog;
+            dubProgressDialog = null;
+            if (progress.isShowing()) {
+                progress.dismiss();
+            }
+        }
+        dubPlaybackController.stop();
+        if (dubCaption != null) {
+            dubCaption.setVisibility(View.GONE);
+        }
+        if (dubButton != null) {
+            dubButton.setText(R.string.auto_dub);
+        }
     }
 
     private void onMediaSelected(Uri uri) {
@@ -209,6 +490,7 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void playMedia(Uri uri, String title) {
+        stopAutoDub();
         currentUri = uri;
         currentTitle = title;
         currentSubtitleUri = null;
@@ -446,17 +728,31 @@ public final class MainActivity extends ComponentActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        activityPaused = false;
+    }
+
+    @Override
     protected void onPause() {
+        activityPaused = true;
         if (player != null && currentUri != null) {
             preferences.edit().putLong(resumeKey(currentUri), player.getCurrentPosition()).apply();
         }
+        stopAutoDub();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        stopAutoDub();
         releasePlayer();
         libraryExecutor.shutdownNow();
+        dubbingExecutor.shutdownNow();
+        if (textToSpeech != null) {
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
         super.onDestroy();
     }
 

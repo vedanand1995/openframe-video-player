@@ -22,4 +22,26 @@
     <string name="audio_label">Audio</string>
     <string name="media_row">%1$s · %2$s · %3$s</string>
     <string name="untitled_media">Untitled media</string>
+    <string name="auto_dub">Offline auto-dub</string>
+    <string name="auto_dub_stop">Stop dub</string>
+    <string name="auto_dub_title">Create an offline dub</string>
+    <string name="auto_dub_dialog_intro">Speech is processed on this device. First use downloads the speech model (about 104 MB) and a translation model. No media is uploaded.</string>
+    <string name="auto_dub_target_prompt">Choose the dubbing language</string>
+    <string name="auto_dub_wifi_only">Download models on Wi-Fi only</string>
+    <string name="auto_dub_missing_media">Open a video or audio file before starting auto-dub.</string>
+    <string name="auto_dub_tts_not_ready">The device text-to-speech engine is still starting. Try again in a moment.</string>
+    <string name="auto_dub_progress_title">Preparing offline dubbing</string>
+    <string name="auto_dub_progress_wait">Preparing on-device models…</string>
+    <string name="auto_dub_model_progress">%1$d%% · %2$s</string>
+    <string name="auto_dub_transcribing">Transcribing audio on this device…</string>
+    <string name="auto_dub_transcribed">Recognized %1$d speech sections.</string>
+    <string name="auto_dub_translation_progress">Translating %1$d of %2$d sections…</string>
+    <string name="auto_dub_speaking">Offline dubbing is on.</string>
+    <string name="auto_dub_stopped">Offline dubbing stopped.</string>
+    <string name="auto_dub_error">Auto-dub failed: %1$s</string>
+    <string name="auto_dub_no_offline_voice">No offline %1$s voice is installed. Install offline voice data in your Android text-to-speech settings, then try again.</string>
+    <string name="auto_dub_cancel">Cancel</string>
+    <string name="auto_dub_hindi">Hindi</string>
+    <string name="auto_dub_gujarati">Gujarati</string>
+    <string name="auto_dub_caption_label">Dubbed speech</string>
 </resources>
