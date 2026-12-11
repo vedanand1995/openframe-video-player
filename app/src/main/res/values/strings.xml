@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">OpenFrame Video</string>
+    <string name="home_title">Your media, simply played.</string>
+    <string name="home_hint">Choose a video or audio file stored on this device.</string>
+    <string name="open_media">Open media</string>
+    <string name="player_ready">Nothing is playing yet.</string>
+    <string name="playback_error">Could not play this media. Try another file.</string>
+</resources>
