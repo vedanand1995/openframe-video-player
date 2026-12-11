@@ -1,15 +1,19 @@
 # OpenFrame Video Player
 
-OpenFrame is a small, original Android media-player starter. It lets you choose a video or audio file through Android's system document picker and play it with Media3. It is an independent project and is not affiliated with or derived from MX Player.
+OpenFrame is an original Android video/audio player. It uses Android's media library and document picker with AndroidX Media3 playback. The app has its own name, design, and implementation; it is not affiliated with or derived from MX Player.
 
-## Current features
+## Implemented
 
-- Pick one video or audio file using Android's document picker.
-- Play, pause, seek, and use the playback controls provided by Media3.
-- No broad storage permission is requested; access is granted only to the item you select.
+- Browse local video and audio items that the user has granted media access to.
+- Search the device library by file name and refresh the listing.
+- Open a single video or audio file through Android's document picker.
+- Play, pause, and seek with Media3's playback controls.
+- Cycle playback speed through 1.00×, 1.25×, 1.50×, and 2.00×.
+- Load an external SubRip (`.srt`) or WebVTT (`.vtt`) subtitle file.
+- Save and restore the last playback position for a selected media URI.
 - Android 6.0 (API 23) and newer.
 
-This starter intentionally does not include network streaming, subtitle management, background playback, playlists, or codec-specific guarantees. Those can be added as separate features.
+The app requests Android media-library permissions to list device media. Choosing an individual document uses Android's system picker and does not require broad storage access.
 
 ## Build
 
@@ -25,9 +29,15 @@ From a terminal, with JDK 17 installed:
 
 On Windows, run `gradlew.bat :app:assembleDebug`. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+A GitHub Actions workflow builds the debug APK on each push and pull request and uploads it as an artifact.
+
+## Planned follow-up features
+
+Gesture controls, folder views, subtitle styling/synchronization, audio/subtitle track selection, playlists, network streams, picture-in-picture, background playback, and a playback lock are not implemented yet. These require additional milestones; device codecs and formats can also vary by Android version and device.
+
 ## Dependencies
 
-Playback uses AndroidX Media3 ExoPlayer and Media3 UI. AndroidX Activity provides the document-picker contract. Their licenses and notices remain with their respective projects.
+Playback uses AndroidX Media3 ExoPlayer and Media3 UI. AndroidX Activity provides the document-picker and permission contracts. Third-party components retain their own licenses and notices.
 
 ## License
 

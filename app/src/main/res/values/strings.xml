@@ -2,7 +2,24 @@
     <string name="app_name">OpenFrame Video</string>
     <string name="home_title">Your media, simply played.</string>
     <string name="home_hint">Choose a video or audio file stored on this device.</string>
-    <string name="open_media">Open media</string>
-    <string name="player_ready">Nothing is playing yet.</string>
+    <string name="open_media">Open file</string>
+    <string name="refresh_library">Refresh</string>
+    <string name="search_media">Search your library</string>
+    <string name="library_loading">Loading your library…</string>
+    <string name="library_permission_needed">Allow media access to show your library.</string>
+    <string name="library_permission_denied">Media access is off. You can still open a single file.</string>
+    <string name="library_count">On this device · %1$d items</string>
+    <string name="library_empty">No local media found. Use Open file to choose a file.</string>
+    <string name="library_no_match">No matching media.</string>
+    <string name="player_ready">Choose media to start playing.</string>
     <string name="playback_error">Could not play this media. Try another file.</string>
+    <string name="loading_media">Opening %1$s…</string>
+    <string name="load_subtitle">Load subtitle</string>
+    <string name="select_media_first">Open media before loading a subtitle.</string>
+    <string name="subtitle_loaded">Subtitle loaded.</string>
+    <string name="playback_speed">Speed %1$.2f×</string>
+    <string name="video_label">Video</string>
+    <string name="audio_label">Audio</string>
+    <string name="media_row">%1$s · %2$s · %3$s</string>
+    <string name="untitled_media">Untitled media</string>
 </resources>
